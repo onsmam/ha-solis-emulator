@@ -1,0 +1,393 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Solis Modbus Emulator",
+        "description": "Netwerk en identiteit van de virtuele Solis-omvormer.",
+        "data": {
+          "port": "Luisterpoort",
+          "allowed_writers": "Toegestane schrijvers",
+          "allowed_readers": "Toegestane lezers",
+          "unit_ids": "Unit-ID's",
+          "model_code": "Modelcode (35000)",
+          "model_string": "Modelstring (FC17/FC43)",
+          "serial_number": "Serienummer (33004-33019)",
+          "nominal_power": "Nominaal vermogen (W)",
+          "nominal_battery_voltage": "Nominale batterijspanning (V)",
+          "stale_timeout": "Stale-timeout (s)",
+          "battery_power_signed": "Batterijvermogen met teken (33149-33150)",
+          "dispatch_version": "Remote Dispatch-versie (34503)"
+        },
+        "data_description": {
+          "port": "TCP-poort waarop Tibber verbindt. Standaard 502.",
+          "allowed_writers": "IP-adressen die mogen schrijven (de Tibber Bridge). Schrijfacties van andere adressen krijgen exception 0x01.",
+          "allowed_readers": "Leeg laten om elk adres te laten lezen. Schrijvers mogen altijd lezen.",
+          "unit_ids": "Leeg laten om op elke unit-ID te antwoorden. De diagnostics tonen welke Tibber gebruikt.",
+          "model_code": "Hex (0x2090) of decimaal (2030).",
+          "serial_number": "Synthetisch; maximaal 32 ASCII-tekens.",
+          "nominal_power": "Maximaal laad- en ontlaadvermogen dat overal wordt gemeld.",
+          "nominal_battery_voltage": "Rekent kWh om naar Ah voor 43019.",
+          "stale_timeout": "Hoe lang een bron onbeschikbaar mag zijn voordat hij als verouderd telt.",
+          "battery_power_signed": "Uit: absolute waarde, richting in 33135 (Solis-document). Aan: + laden / − ontladen."
+        }
+      },
+      "sources": {
+        "title": "Bronnen",
+        "description": "Welke Home Assistant-entiteiten de registers vullen. Waarde = toestand × factor, daarna het teken omgedraaid als 'teken omdraaien' aan staat. Net: W, + afname / − teruglevering (een kW-sensor heeft factor 1000 nodig). Batterijvermogen: W, + ontladen / − laden.",
+        "sections": {
+          "grid_power": {
+            "name": "Netvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "pv_power": {
+            "name": "PV-vermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_power": {
+            "name": "Batterijvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_soc": {
+            "name": "Batterij-SOC",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_soh": {
+            "name": "Batterij-SOH",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_voltage": {
+            "name": "Batterijspanning",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_current": {
+            "name": "Batterijstroom",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_temperature": {
+            "name": "Batterijtemperatuur",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "charge_soc_limit": {
+            "name": "Laadgrens SOC",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "discharge_soc_limit": {
+            "name": "Ontlaadgrens SOC",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "capacity": {
+            "name": "Capaciteit (kWh)",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "max_charge_power": {
+            "name": "BMS max. laadvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "max_discharge_power": {
+            "name": "BMS max. ontlaadvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_ip": "Geen geldig IP-adres.",
+      "invalid_unit_id": "Unit-ID's zijn getallen 0-255.",
+      "invalid_model_code": "Geen 16-bit hex- of decimaal getal.",
+      "invalid_serial": "Maximaal 32 ASCII-tekens.",
+      "port_in_use": "Deze poort is al in gebruik.",
+      "cannot_listen": "Kan niet op deze poort luisteren."
+    },
+    "abort": {
+      "single_instance_allowed": "De emulator is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solis Modbus Emulator",
+        "description": "Netwerk en identiteit van de virtuele Solis-omvormer.",
+        "data": {
+          "port": "Luisterpoort",
+          "allowed_writers": "Toegestane schrijvers",
+          "allowed_readers": "Toegestane lezers",
+          "unit_ids": "Unit-ID's",
+          "model_code": "Modelcode (35000)",
+          "model_string": "Modelstring (FC17/FC43)",
+          "serial_number": "Serienummer (33004-33019)",
+          "nominal_power": "Nominaal vermogen (W)",
+          "nominal_battery_voltage": "Nominale batterijspanning (V)",
+          "stale_timeout": "Stale-timeout (s)",
+          "battery_power_signed": "Batterijvermogen met teken (33149-33150)",
+          "dispatch_version": "Remote Dispatch-versie (34503)"
+        },
+        "data_description": {
+          "port": "TCP-poort waarop Tibber verbindt. Standaard 502.",
+          "allowed_writers": "IP-adressen die mogen schrijven (de Tibber Bridge). Schrijfacties van andere adressen krijgen exception 0x01.",
+          "allowed_readers": "Leeg laten om elk adres te laten lezen. Schrijvers mogen altijd lezen.",
+          "unit_ids": "Leeg laten om op elke unit-ID te antwoorden. De diagnostics tonen welke Tibber gebruikt.",
+          "model_code": "Hex (0x2090) of decimaal (2030).",
+          "serial_number": "Synthetisch; maximaal 32 ASCII-tekens.",
+          "nominal_power": "Maximaal laad- en ontlaadvermogen dat overal wordt gemeld.",
+          "nominal_battery_voltage": "Rekent kWh om naar Ah voor 43019.",
+          "stale_timeout": "Hoe lang een bron onbeschikbaar mag zijn voordat hij als verouderd telt.",
+          "battery_power_signed": "Uit: absolute waarde, richting in 33135 (Solis-document). Aan: + laden / − ontladen."
+        }
+      },
+      "sources": {
+        "title": "Bronnen",
+        "description": "Welke Home Assistant-entiteiten de registers vullen. Waarde = toestand × factor, daarna het teken omgedraaid als 'teken omdraaien' aan staat. Net: W, + afname / − teruglevering (een kW-sensor heeft factor 1000 nodig). Batterijvermogen: W, + ontladen / − laden.",
+        "sections": {
+          "grid_power": {
+            "name": "Netvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "pv_power": {
+            "name": "PV-vermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_power": {
+            "name": "Batterijvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_soc": {
+            "name": "Batterij-SOC",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_soh": {
+            "name": "Batterij-SOH",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_voltage": {
+            "name": "Batterijspanning",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_current": {
+            "name": "Batterijstroom",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "battery_temperature": {
+            "name": "Batterijtemperatuur",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "charge_soc_limit": {
+            "name": "Laadgrens SOC",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "discharge_soc_limit": {
+            "name": "Ontlaadgrens SOC",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "capacity": {
+            "name": "Capaciteit (kWh)",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "max_charge_power": {
+            "name": "BMS max. laadvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          },
+          "max_discharge_power": {
+            "name": "BMS max. ontlaadvermogen",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_ip": "Geen geldig IP-adres.",
+      "invalid_unit_id": "Unit-ID's zijn getallen 0-255.",
+      "invalid_model_code": "Geen 16-bit hex- of decimaal getal.",
+      "invalid_serial": "Maximaal 32 ASCII-tekens.",
+      "port_in_use": "Deze poort is al in gebruik.",
+      "cannot_listen": "Kan niet op deze poort luisteren."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "dispatch_actief": {
+        "name": "Dispatch actief"
+      },
+      "netladen_toegestaan": {
+        "name": "Netladen toegestaan"
+      },
+      "ontladen_geblokkeerd": {
+        "name": "Ontladen geblokkeerd"
+      },
+      "client_verbonden": {
+        "name": "Bridge verbonden"
+      }
+    },
+    "sensor": {
+      "tibber_modus": {
+        "name": "Tibber-modus",
+        "state": {
+          "standby": "Stand-by",
+          "batterij": "Batterij laden/ontladen",
+          "pcc": "PCC import/export",
+          "ac_poort": "AC-poort import/export",
+          "eigen_verbruik": "Eigen verbruik",
+          "teruglevering": "Teruglevering voorrang",
+          "onbekend": "Onbekend"
+        }
+      },
+      "tibber_vermogen_gevraagd": {
+        "name": "Tibber-vermogen gevraagd"
+      },
+      "tibber_vermogen_effectief": {
+        "name": "Tibber-vermogen effectief",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "inactief": "Inactief",
+              "ok": "OK",
+              "niet_ondersteund": "Niet ondersteund"
+            }
+          },
+          "limited_by": {
+            "name": "Begrensd door"
+          }
+        }
+      },
+      "soc_ondergrens": {
+        "name": "SOC-ondergrens"
+      },
+      "soc_bovengrens": {
+        "name": "SOC-bovengrens"
+      },
+      "reserve_soc": {
+        "name": "Reserve-SOC"
+      },
+      "failsafe_interval": {
+        "name": "Failsafe-interval"
+      },
+      "laatste_dispatch": {
+        "name": "Laatste dispatch"
+      },
+      "gemeld_huisverbruik": {
+        "name": "Gemeld huisverbruik"
+      },
+      "gemeld_batterijvermogen": {
+        "name": "Gemeld batterijvermogen"
+      },
+      "geweigerde_schrijfacties": {
+        "name": "Geweigerde schrijfacties"
+      },
+      "laatste_registerreeks": {
+        "name": "Laatste registerreeks"
+      }
+    }
+  },
+  "exceptions": {
+    "port_in_use": {
+      "message": "Poort {port} is al in gebruik: {error}"
+    },
+    "cannot_listen": {
+      "message": "Kan niet luisteren op poort {port}: {error}"
+    }
+  }
+}

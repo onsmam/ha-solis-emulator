@@ -1,0 +1,220 @@
+"""The emulator inside Home Assistant."""
+
+import asyncio
+from datetime import timedelta
+
+from freezegun.api import FrozenDateTimeFactory
+from pymodbus.client import AsyncModbusTcpClient
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+
+from custom_components.solis_emulator.codec import decode_s32
+from custom_components.solis_emulator.dispatch import power_words
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import HomeAssistant
+
+ENTITIES = [
+    "binary_sensor.solis_emulator_dispatch_actief",
+    "binary_sensor.solis_emulator_netladen_toegestaan",
+    "binary_sensor.solis_emulator_ontladen_geblokkeerd",
+    "binary_sensor.solis_emulator_client_verbonden",
+    "sensor.solis_emulator_tibber_modus",
+    "sensor.solis_emulator_tibber_vermogen_gevraagd",
+    "sensor.solis_emulator_tibber_vermogen_effectief",
+    "sensor.solis_emulator_soc_ondergrens",
+    "sensor.solis_emulator_soc_bovengrens",
+    "sensor.solis_emulator_reserve_soc",
+    "sensor.solis_emulator_failsafe_interval",
+    "sensor.solis_emulator_laatste_dispatch",
+    "sensor.solis_emulator_gemeld_huisverbruik",
+    "sensor.solis_emulator_gemeld_batterijvermogen",
+    "sensor.solis_emulator_geweigerde_schrijfacties",
+    "sensor.solis_emulator_laatste_registerreeks",
+]
+
+
+async def read(client: AsyncModbusTcpClient, address: int, count: int = 1) -> list[int]:
+    """Read registers, failing the test on an error."""
+    response = await client.read_input_registers(address, count=count)
+    assert not response.isError(), response
+    return response.registers
+
+
+async def test_entities(hass: HomeAssistant, setup_emulator: MockConfigEntry) -> None:
+    """Every entity exists under its fixed id."""
+    assert setup_emulator.state is ConfigEntryState.LOADED
+    for entity_id in ENTITIES:
+        assert hass.states.get(entity_id) is not None, entity_id
+    assert (
+        hass.states.get("binary_sensor.solis_emulator_dispatch_actief").state == "off"
+    )
+    assert hass.states.get("sensor.solis_emulator_tibber_modus").state == "standby"
+    assert (
+        hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief").state
+        == STATE_UNAVAILABLE
+    )
+    # 500 import + 1200 PV - 1000 charging
+    assert hass.states.get("sensor.solis_emulator_gemeld_huisverbruik").state == "700"
+    assert (
+        hass.states.get("sensor.solis_emulator_gemeld_batterijvermogen").state == "1000"
+    )
+
+
+async def test_registers_follow_states(
+    hass: HomeAssistant, client: AsyncModbusTcpClient
+) -> None:
+    """Measurements arrive in the registers, with factor and sign."""
+    assert decode_s32(*await read(client, 33263, 2)) == -500
+    assert await read(client, 33139, 2) == [55, 98]
+    assert await read(client, 33135) == [0]
+    hass.states.async_set("sensor.grid_kw", "-1.25")
+    hass.states.async_set("sensor.vitapower_batterijvermogen", "800")
+    await hass.async_block_till_done()
+    assert decode_s32(*await read(client, 33263, 2)) == 1250
+    assert await read(client, 33135) == [1]
+    assert decode_s32(*await read(client, 33149, 2)) == 800
+    # The BMS says 6150 W: the emulator reports 3680.
+    assert await read(client, 25004, 4) == [0, 3680, 0, 3680]
+    assert await read(client, 35000) == [0x2090]
+
+
+async def test_stale_battery_power(
+    hass: HomeAssistant, client: AsyncModbusTcpClient, freezer: FrozenDateTimeFactory
+) -> None:
+    """Unavailable longer than the timeout: power 0, not ready, SOC kept."""
+    hass.states.async_set("sensor.vitapower_batterijvermogen", STATE_UNAVAILABLE)
+    hass.states.async_set("sensor.vitapower_soc", STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    # Within the timeout the last values hold.
+    assert decode_s32(*await read(client, 33149, 2)) == 1000
+    assert (await read(client, 25003))[0] & 1 == 1
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert decode_s32(*await read(client, 33149, 2)) == 0
+    assert (await read(client, 25003))[0] & 1 == 0
+    assert await read(client, 33139) == [55]
+    hass.states.async_set("sensor.vitapower_batterijvermogen", "-500")
+    hass.states.async_set("sensor.vitapower_soc", "56")
+    await hass.async_block_till_done()
+    assert (await read(client, 25003))[0] & 1 == 1
+    assert decode_s32(*await read(client, 33149, 2)) == 500
+
+
+async def test_dispatch_command(
+    hass: HomeAssistant, client: AsyncModbusTcpClient, freezer: FrozenDateTimeFactory
+) -> None:
+    """Tibber's command shows up as entities and expires with the failsafe."""
+    response = await client.write_registers(
+        44100, [1, 5, 0, 0xFFFF, 0xFFFF, 2, *power_words(-6000)]
+    )
+    # -6000 W is over the nominal 3680 W: the power is invalid, the rest valid.
+    assert not response.isError()
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.solis_emulator_dispatch_actief").state == "on"
+    assert (
+        hass.states.get("sensor.solis_emulator_tibber_vermogen_gevraagd").state == "0"
+    )
+    await client.write_registers(44106, list(power_words(3000)))
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.solis_emulator_tibber_modus").state == "batterij"
+    effective = hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief")
+    assert effective.state == "3000"
+    assert effective.attributes["status"] == "ok"
+    assert await read(client, 34504) == [0x0202]
+    assert hass.states.get("sensor.solis_emulator_laatste_dispatch").state != "unknown"
+
+    # Battery nearly full: the SOC upper limit stops charging.
+    await client.write_registers(44109, [10, 55])
+    await hass.async_block_till_done()
+    effective = hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief")
+    assert effective.state == "0"
+    assert effective.attributes["limited_by"] == ["soc_upper"]
+
+    freezer.tick(timedelta(minutes=5, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert (
+        hass.states.get("binary_sensor.solis_emulator_dispatch_actief").state == "off"
+    )
+    assert (
+        hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief").state
+        == STATE_UNAVAILABLE
+    )
+    assert await read(client, 34504) == [0x0101]
+
+
+async def test_writes_to_read_registers_are_ignored(
+    hass: HomeAssistant, client: AsyncModbusTcpClient
+) -> None:
+    """Acknowledged, not stored."""
+    assert not (await client.write_register(33139, 12)).isError()
+    assert await read(client, 33139) == [55]
+
+
+async def test_bridge_connected(
+    hass: HomeAssistant, client: AsyncModbusTcpClient
+) -> None:
+    """127.0.0.1 is the allowed writer in the tests."""
+    await read(client, 33000)
+    await hass.async_block_till_done()
+    assert (
+        hass.states.get("binary_sensor.solis_emulator_client_verbonden").state == "on"
+    )
+
+
+async def test_register_range_sensor(
+    hass: HomeAssistant, client: AsyncModbusTcpClient, freezer: FrozenDateTimeFactory
+) -> None:
+    """The last range and the most read ones."""
+    await read(client, 33000, 40)
+    await read(client, 33000, 40)
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.solis_emulator_laatste_registerreeks")
+    assert state.state == "FC4 33000-33039"
+    assert state.attributes["top_ranges"] == {"FC4 33000-33039": 2}
+
+
+async def test_unload_closes_socket(
+    hass: HomeAssistant, setup_emulator: MockConfigEntry
+) -> None:
+    """After unloading nobody can connect."""
+    port = setup_emulator.runtime_data.server.port
+    assert await hass.config_entries.async_unload(setup_emulator.entry_id)
+    await hass.async_block_till_done()
+    assert setup_emulator.state is ConfigEntryState.NOT_LOADED
+    try:
+        _reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    except OSError:
+        return
+    writer.close()
+    raise AssertionError("port still open")
+
+
+async def test_port_in_use(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    seed_states: None,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """A taken port retries later."""
+    blocker = await asyncio.start_server(
+        lambda _r, w: w.close(), host="0.0.0.0", port=0
+    )
+    port = blocker.sockets[0].getsockname()[1]
+    try:
+        mock_config_entry.add_to_hass(hass)
+        hass.config_entries.async_update_entry(
+            mock_config_entry, options={**mock_config_entry.options, "port": port}
+        )
+        await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+        assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+    finally:
+        blocker.close()
+        await blocker.wait_closed()

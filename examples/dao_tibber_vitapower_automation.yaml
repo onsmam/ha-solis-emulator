@@ -1,0 +1,68 @@
+# Tibber first while Grid Rewards is active for the battery, otherwise DAO.
+# Replace binary_sensor.VITAPOWER_GRID_REWARD_ACTIVE with the battery's own
+# "<battery name> Grid Reward Active" sensor from tibber_grid_rewards (not the
+# house-wide "Grid Reward Active": that one also switches on for a car).
+alias: DAO/Tibber -> VitaPower
+description: >-
+  Grid Rewards battery active = follow the Tibber power; otherwise DAO:
+  Balance = auto, On = DAO setpoint, Off = on + 0 W.
+triggers:
+  - trigger: state
+    entity_id:
+      - input_number.dao_vitapower_vermogen
+      - input_select.dao_vitapower_modus
+      - input_boolean.dao_vitapower_balanceren
+      - binary_sensor.VITAPOWER_GRID_REWARD_ACTIVE # placeholder
+      - binary_sensor.solis_emulator_dispatch_actief
+      - sensor.solis_emulator_tibber_vermogen_effectief
+  - trigger: homeassistant
+    event: start
+actions:
+  - delay: { seconds: 1 }
+  - choose:
+      - conditions:
+          - condition: state
+            entity_id: binary_sensor.VITAPOWER_GRID_REWARD_ACTIVE
+            state: "on"
+          - condition: state
+            entity_id: binary_sensor.solis_emulator_dispatch_actief
+            state: "on"
+          - condition: template
+            value_template: >-
+              {{ states('sensor.solis_emulator_tibber_vermogen_effectief') | is_number }}
+        sequence:
+          - action: number.set_value
+            target: { entity_id: number.vitapower_vermogen_setpoint }
+            data:
+              value: "{{ states('sensor.solis_emulator_tibber_vermogen_effectief') | int(0) }}"
+          - action: select.select_option
+            target: { entity_id: select.vitapower_sturing }
+            data: { option: "on" }
+      - conditions:
+          - condition: state
+            entity_id: input_boolean.dao_vitapower_balanceren
+            state: "on"
+        sequence:
+          - action: select.select_option
+            target: { entity_id: select.vitapower_sturing }
+            data: { option: auto }
+      - conditions:
+          - condition: state
+            entity_id: input_select.dao_vitapower_modus
+            state: Aan
+        sequence:
+          - action: number.set_value
+            target: { entity_id: number.vitapower_vermogen_setpoint }
+            data:
+              value: "{{ states('input_number.dao_vitapower_vermogen') | int(0) }}"
+          - action: select.select_option
+            target: { entity_id: select.vitapower_sturing }
+            data: { option: "on" }
+    default:
+      - action: number.set_value
+        target: { entity_id: number.vitapower_vermogen_setpoint }
+        data: { value: 0 }
+      - action: select.select_option
+        target: { entity_id: select.vitapower_sturing }
+        data: { option: "on" }
+mode: restart

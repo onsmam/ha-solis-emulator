@@ -1,0 +1,5 @@
+# Runs on the oldest Home Assistant hacs.json allows;
+# pytest-homeassistant-custom-component pins it.
+pytest-homeassistant-custom-component==0.13.375
+# Only the tests use pymodbus, as a client; the integration has its own server.
+pymodbus==3.13.1

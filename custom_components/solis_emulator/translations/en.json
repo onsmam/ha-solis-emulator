@@ -1,0 +1,393 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Solis Modbus Emulator",
+        "description": "Network and identity of the virtual Solis inverter.",
+        "data": {
+          "port": "Listen port",
+          "allowed_writers": "Allowed writers",
+          "allowed_readers": "Allowed readers",
+          "unit_ids": "Unit IDs",
+          "model_code": "Model code (35000)",
+          "model_string": "Model string (FC17/FC43)",
+          "serial_number": "Serial number (33004-33019)",
+          "nominal_power": "Nominal power (W)",
+          "nominal_battery_voltage": "Nominal battery voltage (V)",
+          "stale_timeout": "Stale timeout (s)",
+          "battery_power_signed": "Signed battery power (33149-33150)",
+          "dispatch_version": "Remote Dispatch version (34503)"
+        },
+        "data_description": {
+          "port": "TCP port Tibber connects to. Default 502.",
+          "allowed_writers": "IP addresses allowed to write (the Tibber Bridge). Writes from other addresses get exception 0x01.",
+          "allowed_readers": "Leave empty to let every address read. Writers may always read.",
+          "unit_ids": "Leave empty to answer every unit ID. The diagnostics show which one Tibber uses.",
+          "model_code": "Hex (0x2090) or decimal (2030).",
+          "serial_number": "Synthetic; at most 32 ASCII characters.",
+          "nominal_power": "Maximum charge and discharge power reported everywhere.",
+          "nominal_battery_voltage": "Converts kWh into Ah for 43019.",
+          "stale_timeout": "How long a source may be unavailable before it counts as stale.",
+          "battery_power_signed": "Off: absolute value, direction in 33135 (Solis document). On: + charge / - discharge."
+        }
+      },
+      "sources": {
+        "title": "Sources",
+        "description": "Which Home Assistant entities feed the registers. Value = state × factor, then the sign is flipped if 'invert' is on. Grid: W, + import / − export (a kW sensor needs factor 1000). Battery power: W, + discharge / − charge.",
+        "sections": {
+          "grid_power": {
+            "name": "Grid power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "pv_power": {
+            "name": "PV power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_power": {
+            "name": "Battery power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_soc": {
+            "name": "Battery SOC",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_soh": {
+            "name": "Battery SOH",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_voltage": {
+            "name": "Battery voltage",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_current": {
+            "name": "Battery current",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_temperature": {
+            "name": "Battery temperature",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "charge_soc_limit": {
+            "name": "Charge SOC limit",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "discharge_soc_limit": {
+            "name": "Discharge SOC limit",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "capacity": {
+            "name": "Capacity (kWh)",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "max_charge_power": {
+            "name": "BMS max charge power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "max_discharge_power": {
+            "name": "BMS max discharge power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_ip": "Not a valid IP address.",
+      "invalid_unit_id": "Unit IDs are numbers 0-255.",
+      "invalid_model_code": "Not a 16-bit hex or decimal number.",
+      "invalid_serial": "At most 32 ASCII characters.",
+      "port_in_use": "This port is already in use.",
+      "cannot_listen": "Cannot listen on this port."
+    },
+    "abort": {
+      "single_instance_allowed": "The emulator is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solis Modbus Emulator",
+        "description": "Network and identity of the virtual Solis inverter.",
+        "data": {
+          "port": "Listen port",
+          "allowed_writers": "Allowed writers",
+          "allowed_readers": "Allowed readers",
+          "unit_ids": "Unit IDs",
+          "model_code": "Model code (35000)",
+          "model_string": "Model string (FC17/FC43)",
+          "serial_number": "Serial number (33004-33019)",
+          "nominal_power": "Nominal power (W)",
+          "nominal_battery_voltage": "Nominal battery voltage (V)",
+          "stale_timeout": "Stale timeout (s)",
+          "battery_power_signed": "Signed battery power (33149-33150)",
+          "dispatch_version": "Remote Dispatch version (34503)"
+        },
+        "data_description": {
+          "port": "TCP port Tibber connects to. Default 502.",
+          "allowed_writers": "IP addresses allowed to write (the Tibber Bridge). Writes from other addresses get exception 0x01.",
+          "allowed_readers": "Leave empty to let every address read. Writers may always read.",
+          "unit_ids": "Leave empty to answer every unit ID. The diagnostics show which one Tibber uses.",
+          "model_code": "Hex (0x2090) or decimal (2030).",
+          "serial_number": "Synthetic; at most 32 ASCII characters.",
+          "nominal_power": "Maximum charge and discharge power reported everywhere.",
+          "nominal_battery_voltage": "Converts kWh into Ah for 43019.",
+          "stale_timeout": "How long a source may be unavailable before it counts as stale.",
+          "battery_power_signed": "Off: absolute value, direction in 33135 (Solis document). On: + charge / - discharge."
+        }
+      },
+      "sources": {
+        "title": "Sources",
+        "description": "Which Home Assistant entities feed the registers. Value = state × factor, then the sign is flipped if 'invert' is on. Grid: W, + import / − export (a kW sensor needs factor 1000). Battery power: W, + discharge / − charge.",
+        "sections": {
+          "grid_power": {
+            "name": "Grid power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "pv_power": {
+            "name": "PV power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_power": {
+            "name": "Battery power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_soc": {
+            "name": "Battery SOC",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_soh": {
+            "name": "Battery SOH",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_voltage": {
+            "name": "Battery voltage",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_current": {
+            "name": "Battery current",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "battery_temperature": {
+            "name": "Battery temperature",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "charge_soc_limit": {
+            "name": "Charge SOC limit",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "discharge_soc_limit": {
+            "name": "Discharge SOC limit",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "capacity": {
+            "name": "Capacity (kWh)",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "max_charge_power": {
+            "name": "BMS max charge power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          },
+          "max_discharge_power": {
+            "name": "BMS max discharge power",
+            "data": {
+              "entity": "Entity",
+              "factor": "Factor",
+              "invert": "Invert sign"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "invalid_ip": "Not a valid IP address.",
+      "invalid_unit_id": "Unit IDs are numbers 0-255.",
+      "invalid_model_code": "Not a 16-bit hex or decimal number.",
+      "invalid_serial": "At most 32 ASCII characters.",
+      "port_in_use": "This port is already in use.",
+      "cannot_listen": "Cannot listen on this port."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "dispatch_actief": {
+        "name": "Dispatch active"
+      },
+      "netladen_toegestaan": {
+        "name": "Grid charging allowed"
+      },
+      "ontladen_geblokkeerd": {
+        "name": "Discharging blocked"
+      },
+      "client_verbonden": {
+        "name": "Bridge connected"
+      }
+    },
+    "sensor": {
+      "tibber_modus": {
+        "name": "Tibber mode",
+        "state": {
+          "standby": "Standby",
+          "batterij": "Battery charge/discharge",
+          "pcc": "PCC import/export",
+          "ac_poort": "AC port import/export",
+          "eigen_verbruik": "Self-use",
+          "teruglevering": "Feed-in priority",
+          "onbekend": "Unknown"
+        }
+      },
+      "tibber_vermogen_gevraagd": {
+        "name": "Tibber power requested"
+      },
+      "tibber_vermogen_effectief": {
+        "name": "Tibber power effective",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "inactief": "Inactive",
+              "ok": "OK",
+              "niet_ondersteund": "Not supported"
+            }
+          },
+          "limited_by": {
+            "name": "Limited by"
+          }
+        }
+      },
+      "soc_ondergrens": {
+        "name": "SOC lower limit"
+      },
+      "soc_bovengrens": {
+        "name": "SOC upper limit"
+      },
+      "reserve_soc": {
+        "name": "Reserve SOC"
+      },
+      "failsafe_interval": {
+        "name": "Failsafe interval"
+      },
+      "laatste_dispatch": {
+        "name": "Last dispatch"
+      },
+      "gemeld_huisverbruik": {
+        "name": "Reported house load"
+      },
+      "gemeld_batterijvermogen": {
+        "name": "Reported battery power"
+      },
+      "geweigerde_schrijfacties": {
+        "name": "Refused writes"
+      },
+      "laatste_registerreeks": {
+        "name": "Last register range"
+      }
+    }
+  },
+  "exceptions": {
+    "port_in_use": {
+      "message": "Port {port} is already in use: {error}"
+    },
+    "cannot_listen": {
+      "message": "Cannot listen on port {port}: {error}"
+    }
+  }
+}
