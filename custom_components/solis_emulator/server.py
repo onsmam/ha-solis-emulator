@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import IntEnum
 import logging
+import socket
 import struct
 from typing import Protocol
 
@@ -187,9 +188,13 @@ class ModbusTcpServer:
     @property
     def port(self) -> int:
         """The port listened on (the real one if 0 was asked)."""
-        if self._server is not None and self._server.sockets:
-            return self._server.sockets[0].getsockname()[1]
-        return self._port
+        if self._server is None or not self._server.sockets:
+            return self._port
+        # With port 0 every address family gets its own port: prefer IPv4.
+        sockets = sorted(
+            self._server.sockets, key=lambda sock: sock.family != socket.AF_INET
+        )
+        return sockets[0].getsockname()[1]
 
     @property
     def connected_ips(self) -> set[str]:
