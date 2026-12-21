@@ -131,3 +131,28 @@ def test_house_load_never_negative() -> None:
     """Export larger than PV + discharge still reads 0."""
     m = Measurements(grid_power=-3000.0, pv_power=1000.0, battery_power=0.0)
     assert build_registers(IDENTITY, m)[33147] == 0
+
+
+def test_ac_grid_port() -> None:
+    """33151-33152: the battery's AC power, + out of the port."""
+    assert s32_at(build_registers(IDENTITY, CHARGING), 33151) == -1000
+    discharging = Measurements(**{**CHARGING.__dict__, "battery_power": 800.0})
+    assert s32_at(build_registers(IDENTITY, discharging), 33151) == 800
+
+
+def test_other_ports() -> None:
+    """34617-34626: no generator, smart load or grid-tied inverter."""
+    regs = build_registers(IDENTITY, CHARGING)
+    for address in (34617, 34619, 34621):
+        assert (regs[address], regs[address + 1]) == (0x8000, 0x0000)
+    assert s32_at(regs, 34623) == 700
+    assert s32_at(regs, 34625) == -500
+
+
+def test_energy_storage_functions() -> None:
+    """43483-43488: the inverter's defaults."""
+    regs = build_registers(IDENTITY, CHARGING)
+    assert regs[43483] == 0
+    assert regs[43484] == 60
+    assert regs[43485] == 500
+    assert regs[43488] == 37  # 3680 W rounded up to 100 W

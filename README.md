@@ -105,13 +105,20 @@ ESINV-33000ID Hybrid Inverter* document.
 | 33146–33147 | U16 in 33147 | House load (grid + PV + battery discharge, ≥ 0); 33146 = 0, so a U32 read gives the same number |
 | 33148 | S16 | Backup load: 0 |
 | 33149–33150 | S32, W | Battery power (absolute, or signed: see settings) |
+| 33151–33152 | S32, W | Inverter AC grid port: the battery's AC power, + out of the port (p. 13) |
 | 33263–33264 | S32, W | Grid power, + export / − import |
 | 34502 / 34503 | U16 | Remote Dispatch valid (0xAA55) / version |
 | 34504 | U16 | Running status: 0x0000 never written, 0x0101 default control, `mode << 8 \| 0x02` real-time control |
+| 34617–34622 | S32 | Generator, smart load, grid-tied inverter: 0x80000000 (not connected; PV is in 33057) (p. 36) |
+| 34623–34624 | S32, W | Grid load: house load |
+| 34625–34626 | S32, W | Public grid, + export / − import |
 | 35000 | U16 | Model code |
 | 43010 / 43011 | U16, % | Max charge SOC / over-discharge SOC |
 | 43018 | U16, % | Forced-charge SOC: max(4, 43011 − 5) |
 | 43019 | U16, Ah | Capacity kWh × 1000 / nominal battery voltage |
+| 43483 | bits | Energy storage function control word: 0 (inverter default) (p. 67) |
+| 43484 / 43485 | U16 | AC coupling stop SOC 60 % / stop voltage 50.0 V (defaults) |
+| 43488 | U16, 100 W | Maximum grid import: nominal power, rounded up (default "rated input power") |
 | 25002 | U16 | 0xAA55 |
 | 25003 | bits | bit 0 sources fresh, bit 1 BMS below nominal |
 | 25004–25007 | U32, W | Available charge / discharge power: min(nominal, BMS) |

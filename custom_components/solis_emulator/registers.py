@@ -6,6 +6,7 @@ values follow pieterjanvz/victron-solis-modbus (MIT).
 """
 
 from dataclasses import dataclass
+import math
 
 from .codec import ascii_words, s16, s32, u16, u32
 
@@ -22,6 +23,13 @@ REMOTE_VALID = 0xAA55
 STATUS_READY = 0x01
 STATUS_BMS_LIMITED = 0x02
 
+# S32 "invalid / not connected" (p. 36).
+INVALID_S32 = (0x8000, 0x0000)
+
+# 43484-43485 defaults (p. 68).
+AC_COUPLING_STOP_SOC = 60
+AC_COUPLING_STOP_VOLTAGE = 500  # 0.1 V
+
 # 33135: battery direction.
 DIRECTION_CHARGING = 0
 DIRECTION_DISCHARGING = 1
@@ -31,8 +39,10 @@ READ_ONLY_RANGES: tuple[tuple[int, int], ...] = (
     (25000, 25019),
     (33000, 33299),
     (34500, 34510),
+    (34600, 34799),
     (35000, 35000),
     (43000, 43099),
+    (43400, 43499),
 )
 
 
@@ -170,13 +180,32 @@ def build_registers(identity: Identity, m: Measurements) -> dict[int, int]:
         put32(33149, s32(m.solis_battery_power))
     else:
         put32(33149, s32(abs(battery_power)))
+    # AC grid port of the inverter, + out of the port (p. 13): for an
+    # AC-coupled battery that is the battery's own AC power.
+    put32(33151, s32(battery_power))
     put32(33263, s32(-(m.grid_power or 0.0)))
+
+    # --- power at the other ports (p. 36)
+    put32(34617, INVALID_S32)  # generator: none
+    put32(34619, INVALID_S32)  # smart load: none
+    # Grid-tied inverter output: the PV is already reported in 33057, so
+    # reporting it here as well could count it twice.
+    put32(34621, INVALID_S32)
+    put32(34623, s32(m.house_load))  # grid load
+    put32(34625, s32(-(m.grid_power or 0.0)))  # public grid, + export
 
     # --- battery settings (p. 44)
     regs[43010] = u16(m.charge_soc_limit)
     regs[43011] = u16(m.discharge_soc_limit)
     regs[43018] = forced_charge_soc(m.discharge_soc_limit)
     regs[43019] = capacity_ah(identity, m.capacity_kwh)
+
+    # --- energy storage functions (p. 67-68): the inverter's defaults.
+    regs[43483] = 0  # function control word: smart load, AC coupling... off
+    regs[43484] = AC_COUPLING_STOP_SOC
+    regs[43485] = AC_COUPLING_STOP_VOLTAGE
+    # Maximum grid import, 100 W: default "unit rated input power".
+    regs[43488] = u16(math.ceil(identity.nominal_power / 100))
 
     # --- remote control info (p. 41-43)
     charge = available_charge_power(identity, m)
