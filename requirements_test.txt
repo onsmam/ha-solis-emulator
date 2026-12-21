@@ -3,3 +3,6 @@
 pytest-homeassistant-custom-component==0.13.375
 # Only the tests use pymodbus, as a client; the integration has its own server.
 pymodbus==3.13.1
+# habluetooth 10 drops util.recover_adapter, which the harness of this
+# Home Assistant version patches.
+habluetooth==9.0.0
