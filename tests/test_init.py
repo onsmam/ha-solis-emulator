@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import timedelta
+from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from pymodbus.client import AsyncModbusTcpClient
@@ -11,6 +12,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.solis_emulator.codec import decode_s32
+from custom_components.solis_emulator.const import CONF_SOURCES, DOMAIN
 from custom_components.solis_emulator.dispatch import power_words
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
@@ -102,6 +104,42 @@ async def test_stale_battery_power(
     await hass.async_block_till_done()
     assert (await read(client, 25003))[0] & 1 == 1
     assert decode_s32(*await read(client, 33149, 2)) == 500
+
+
+async def test_stale_battery_ac_power(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    seed_states: None,
+    options: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A separate AC source feeds the house load and goes to 0 when stale."""
+    hass.states.async_set("sensor.vitapower_ac_vermogen", "-900")
+    sources = {
+        **options[CONF_SOURCES],
+        "battery_ac_power": {
+            "entity": "sensor.vitapower_ac_vermogen",
+            "factor": 1.0,
+            "invert": False,
+        },
+    }
+    entry = MockConfigEntry(domain=DOMAIN, options={**options, CONF_SOURCES: sources})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    emulator = entry.runtime_data
+    # 500 import + 1200 PV - 900 AC charge; 33149 keeps the DC value.
+    assert emulator.registers[33147] == 800
+    assert decode_s32(emulator.registers[33149], emulator.registers[33150]) == 1000
+    assert decode_s32(emulator.registers[33151], emulator.registers[33152]) == -900
+    hass.states.async_set("sensor.vitapower_ac_vermogen", STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert emulator.registers[33147] == 1700
+    assert not emulator.measurements.fresh
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_dispatch_command(

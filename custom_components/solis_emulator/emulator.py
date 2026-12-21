@@ -49,6 +49,7 @@ from .const import (
     DEFAULT_SERIAL,
     DEFAULT_STALE_TIMEOUT,
     REQUEST_LOG_SIZE,
+    SOURCE_BATTERY_AC_POWER,
     SOURCE_BATTERY_POWER,
     SOURCES,
 )
@@ -76,6 +77,7 @@ _FIELDS = {
     "grid_power": "grid_power",
     "pv_power": "pv_power",
     "battery_power": "battery_power",
+    "battery_ac_power": "battery_ac_power",
     "battery_soc": "soc",
     "battery_soh": "soh",
     "battery_voltage": "battery_voltage",
@@ -306,8 +308,9 @@ class SolisEmulator:
     def _rebuild(self) -> None:
         """Recompute the measurements and the register image."""
         values = {_FIELDS[key]: value for key, value in self._values.items()}
-        if SOURCE_BATTERY_POWER in self._stale:
-            values["battery_power"] = 0.0
+        for key in (SOURCE_BATTERY_POWER, SOURCE_BATTERY_AC_POWER):
+            if key in self._stale:
+                values[_FIELDS[key]] = 0.0
         configured = {source.key for source in self.settings.sources}
         fresh = bool(configured) and not (configured & self._stale)
         self.measurements = replace(Measurements(**values), fresh=fresh)

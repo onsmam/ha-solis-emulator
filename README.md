@@ -73,7 +73,8 @@ is `state × factor`, negated when *invert* is on. The emulator's conventions:
 |---|---|---|
 | Grid power | W | + import / − export (a kW sensor needs factor 1000) |
 | PV power | W | ≥ 0 |
-| Battery power | W | + discharge / − charge |
+| Battery power (DC) | W | + discharge / − charge, at the battery: 33149–33150 and 33135 |
+| Battery power AC side | W | + discharge / − charge, at the AC side: house load and 33151. Empty: battery power is used |
 | SOC, SOH, charge/discharge SOC limit | % | |
 | Battery voltage / current / temperature | V / A / °C | |
 | Capacity | kWh | |
@@ -102,9 +103,9 @@ ESINV-33000ID Hybrid Inverter* document.
 | 33134 | U16, 0.1 A | Battery current, absolute |
 | 33135 | U16 | 0 = charging, 1 = discharging |
 | 33139 / 33140 | U16, % | SOC / SOH |
-| 33146–33147 | U16 in 33147 | House load (grid + PV + battery discharge, ≥ 0); 33146 = 0, so a U32 read gives the same number |
+| 33146–33147 | U16 in 33147 | House load (grid + PV + AC battery discharge, ≥ 0); 33146 = 0, so a U32 read gives the same number |
 | 33148 | S16 | Backup load: 0 |
-| 33149–33150 | S32, W | Battery power (absolute, or signed: see settings) |
+| 33149–33150 | S32, W | Battery power at the battery, DC (absolute, or signed: see settings) |
 | 33151–33152 | S32, W | Inverter AC grid port: the battery's AC power, + out of the port (p. 13) |
 | 33263–33264 | S32, W | Grid power, + export / − import |
 | 34502 / 34503 | U16 | Remote Dispatch valid (0xAA55) / version |

@@ -52,12 +52,21 @@
             }
           },
           "battery_power": {
-            "name": "Batterijvermogen",
+            "name": "Batterijvermogen (DC)",
             "data": {
               "entity": "Entiteit",
               "factor": "Factor",
               "invert": "Teken omdraaien"
             }
+          },
+          "battery_ac_power": {
+            "name": "Batterijvermogen AC-zijde",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            },
+            "description": "AC-zijde van de batterij, + ontladen / − laden. Voor het huisverbruik (33147) en de AC-netpoort (33151). Leeg: het batterijvermogen wordt gebruikt."
           },
           "battery_soc": {
             "name": "Batterij-SOC",
@@ -207,12 +216,21 @@
             }
           },
           "battery_power": {
-            "name": "Batterijvermogen",
+            "name": "Batterijvermogen (DC)",
             "data": {
               "entity": "Entiteit",
               "factor": "Factor",
               "invert": "Teken omdraaien"
             }
+          },
+          "battery_ac_power": {
+            "name": "Batterijvermogen AC-zijde",
+            "data": {
+              "entity": "Entiteit",
+              "factor": "Factor",
+              "invert": "Teken omdraaien"
+            },
+            "description": "AC-zijde van de batterij, + ontladen / − laden. Voor het huisverbruik (33147) en de AC-netpoort (33151). Leeg: het batterijvermogen wordt gebruikt."
           },
           "battery_soc": {
             "name": "Batterij-SOC",

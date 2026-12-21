@@ -69,13 +69,16 @@ class Measurements:
     """Live values from Home Assistant, in the emulator's own conventions.
 
     grid_power: W, + import / - export.
-    battery_power: W, + discharge / - charge (the VitaPower sensor's sign).
+    battery_power: W, + discharge / - charge (the VitaPower sensor's sign),
+        at the battery (DC).
+    battery_ac_power: the same at the AC side; battery_power when not set.
     Any value may be None: not configured, or never seen.
     """
 
     grid_power: float | None = None
     pv_power: float | None = None
     battery_power: float | None = None
+    battery_ac_power: float | None = None
     soc: float | None = None
     soh: float | None = None
     battery_voltage: float | None = None
@@ -94,11 +97,16 @@ class Measurements:
         return max(0.0, self.pv_power or 0.0)
 
     @property
+    def battery_ac(self) -> float:
+        """Battery power at the AC side in W, + discharge / - charge."""
+        if self.battery_ac_power is not None:
+            return self.battery_ac_power
+        return self.battery_power or 0.0
+
+    @property
     def house_load(self) -> float:
-        """House consumption in W: grid import + PV + battery discharge."""
-        return max(
-            0.0, (self.grid_power or 0.0) + self.pv + (self.battery_power or 0.0)
-        )
+        """House consumption in W: grid import + PV + AC battery discharge."""
+        return max(0.0, (self.grid_power or 0.0) + self.pv + self.battery_ac)
 
     @property
     def solis_battery_power(self) -> float:
@@ -182,7 +190,7 @@ def build_registers(identity: Identity, m: Measurements) -> dict[int, int]:
         put32(33149, s32(abs(battery_power)))
     # AC grid port of the inverter, + out of the port (p. 13): for an
     # AC-coupled battery that is the battery's own AC power.
-    put32(33151, s32(battery_power))
+    put32(33151, s32(m.battery_ac))
     put32(33263, s32(-(m.grid_power or 0.0)))
 
     # --- power at the other ports (p. 36)

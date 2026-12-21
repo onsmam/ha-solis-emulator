@@ -140,6 +140,20 @@ def test_ac_grid_port() -> None:
     assert s32_at(build_registers(IDENTITY, discharging), 33151) == 800
 
 
+def test_battery_ac_power() -> None:
+    """DC power in 33149, AC power for the house load and 33151."""
+    m = Measurements(
+        **{**CHARGING.__dict__, "battery_power": 1080.0, "battery_ac_power": 1000.0}
+    )
+    regs = build_registers(IDENTITY, m)
+    assert s32_at(regs, 33149) == 1080
+    assert regs[33135] == 1
+    assert s32_at(regs, 33151) == 1000
+    # 500 import + 1200 PV + 1000 AC discharge
+    assert regs[33147] == 2700
+    assert s32_at(regs, 34623) == 2700
+
+
 def test_other_ports() -> None:
     """34617-34626: no generator, smart load or grid-tied inverter."""
     regs = build_registers(IDENTITY, CHARGING)

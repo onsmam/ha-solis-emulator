@@ -49,10 +49,12 @@ MODEL_STRING_PRESETS: Final = ["Solis S6-EH1P", "Solis S6-EH3P"]
 # Source keys. Internal conventions, after factor and invert:
 #   grid_power     W, + import / - export
 #   pv_power       W, >= 0
-#   battery_power  W, + discharge / - charge
+#   battery_power     W, + discharge / - charge, at the battery (DC)
+#   battery_ac_power  W, + discharge / - charge, at the AC side
 SOURCE_GRID_POWER: Final = "grid_power"
 SOURCE_PV_POWER: Final = "pv_power"
 SOURCE_BATTERY_POWER: Final = "battery_power"
+SOURCE_BATTERY_AC_POWER: Final = "battery_ac_power"
 SOURCE_SOC: Final = "battery_soc"
 SOURCE_SOH: Final = "battery_soh"
 SOURCE_BATTERY_VOLTAGE: Final = "battery_voltage"
@@ -68,6 +70,7 @@ SOURCES: Final = (
     SOURCE_GRID_POWER,
     SOURCE_PV_POWER,
     SOURCE_BATTERY_POWER,
+    SOURCE_BATTERY_AC_POWER,
     SOURCE_SOC,
     SOURCE_SOH,
     SOURCE_BATTERY_VOLTAGE,
@@ -86,6 +89,7 @@ SOURCES: Final = (
 SUGGESTED_SOURCE_ENTITIES: Final = {
     SOURCE_PV_POWER: "sensor.solaredge_ac_power",
     SOURCE_BATTERY_POWER: "sensor.vitapower_batterijvermogen",
+    SOURCE_BATTERY_AC_POWER: "sensor.vitapower_ac_vermogen",
     SOURCE_SOC: "sensor.vitapower_soc",
     SOURCE_SOH: "sensor.vitapower_gezondheid_soh",
     SOURCE_BATTERY_VOLTAGE: "sensor.vitapower_batterijspanning",
