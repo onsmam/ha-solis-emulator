@@ -6,16 +6,15 @@ values follow pieterjanvz/victron-solis-modbus (MIT).
 """
 
 from dataclasses import dataclass
-import math
 
 from .codec import ascii_words, s16, s32, u16, u32
 
 # Firmware profile of pieterjanvz/victron-solis-modbus: simulated, not read
 # from a real inverter.
 FIRMWARE_DSP_MAJOR = 0x0F
-FIRMWARE_HMI_MAJOR = 0x1B
+FIRMWARE_HMI_MAJOR = 0x4F
 FIRMWARE_DSP_MINOR = 0xA2
-FIRMWARE_HMI_MINOR = 0xB2
+FIRMWARE_HMI_MINOR = 0x03
 
 REMOTE_VALID = 0xAA55
 
@@ -23,12 +22,6 @@ REMOTE_VALID = 0xAA55
 STATUS_READY = 0x01
 STATUS_BMS_LIMITED = 0x02
 
-# S32 "invalid / not connected" (p. 36).
-INVALID_S32 = (0x8000, 0x0000)
-
-# 43484-43485 defaults (p. 68).
-AC_COUPLING_STOP_SOC = 60
-AC_COUPLING_STOP_VOLTAGE = 500  # 0.1 V
 
 # 33121: operating status bits (Appendix 4); BIT00 = normal operation.
 OPERATING_NORMAL = 0x0001
@@ -179,9 +172,12 @@ def build_registers(identity: Identity, m: Measurements) -> dict[int, int]:
         None if m.battery_current is None else abs(m.battery_current) * 10
     )
     battery_power = m.battery_power or 0.0
-    regs[33135] = DIRECTION_CHARGING if battery_power < 0 else DIRECTION_DISCHARGING
+    # As the Victron flow: discharging only above 0 W.
+    regs[33135] = DIRECTION_DISCHARGING if battery_power > 0 else DIRECTION_CHARGING
     regs[33139] = u16(m.soc)
     regs[33140] = u16(m.soh)
+    # Battery voltage in 0.01 V, as the Victron flow (not in the Solis document).
+    regs[33141] = u16(None if m.battery_voltage is None else m.battery_voltage * 100)
     # 33147 is a U16 in the Solis document; with 33146 = 0 a client that
     # reads 33146-33147 as a U32 sees the same number.
     regs[33146] = 0
@@ -191,19 +187,14 @@ def build_registers(identity: Identity, m: Measurements) -> dict[int, int]:
         put32(33149, s32(m.solis_battery_power))
     else:
         put32(33149, s32(abs(battery_power)))
-    # AC grid port of the inverter, + out of the port (p. 13): for an
-    # AC-coupled battery that is the battery's own AC power.
-    put32(33151, s32(m.battery_ac))
+    # AC grid port (p. 13): 0, as the Victron flow. The AC battery power
+    # only feeds the house load.
+    put32(33151, (0, 0))
     put32(33263, s32(-(m.grid_power or 0.0)))
 
-    # --- power at the other ports (p. 36)
-    put32(34617, INVALID_S32)  # generator: none
-    put32(34619, INVALID_S32)  # smart load: none
-    # Grid-tied inverter output: the PV is already reported in 33057, so
-    # reporting it here as well could count it twice.
-    put32(34621, INVALID_S32)
-    put32(34623, s32(m.house_load))  # grid load
-    put32(34625, s32(-(m.grid_power or 0.0)))  # public grid, + export
+    # --- power at the other ports (p. 36): 0, as the Victron flow.
+    for address in range(34617, 34627):
+        regs[address] = 0
 
     # --- battery settings (p. 44)
     regs[43010] = u16(m.charge_soc_limit)
@@ -211,12 +202,9 @@ def build_registers(identity: Identity, m: Measurements) -> dict[int, int]:
     regs[43018] = forced_charge_soc(m.discharge_soc_limit)
     regs[43019] = capacity_ah(identity, m.capacity_kwh)
 
-    # --- energy storage functions (p. 67-68): the inverter's defaults.
-    regs[43483] = 0  # function control word: smart load, AC coupling... off
-    regs[43484] = AC_COUPLING_STOP_SOC
-    regs[43485] = AC_COUPLING_STOP_VOLTAGE
-    # Maximum grid import, 100 W: default "unit rated input power".
-    regs[43488] = u16(math.ceil(identity.nominal_power / 100))
+    # --- energy storage functions (p. 67-68): 0, as the Victron flow.
+    for address in range(43483, 43489):
+        regs[address] = 0
 
     # --- remote control info (p. 41-43)
     charge = available_charge_power(identity, m)

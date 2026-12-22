@@ -8,6 +8,7 @@ Nothing here is retained across a restart, as on the inverter.
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+import math
 
 from .codec import decode_s32, s32
 from .registers import Measurements
@@ -34,25 +35,17 @@ REG_PV_LIMIT = 44112
 # 0xFFFF in 44103/44104 means "back to the inverter's default".
 RESTORE_DEFAULT = 0xFFFF
 
+# The Victron flow's defaults; every other register of the block starts at 0.
 DEFAULTS: dict[int, int] = {
-    REG_ENABLE: 0,
     REG_FAILSAFE: 5,
-    REG_SYSTEM_LIMITS: 0,
-    REG_MAX_IMPORT: RESTORE_DEFAULT,
-    REG_MAX_EXPORT: RESTORE_DEFAULT,
     REG_MODE: 1,
-    REG_POWER_HIGH: 0,
-    REG_POWER_LOW: 0,
-    REG_SOC_LOWER: 0,
-    REG_SOC_UPPER: 100,
-    REG_RESERVE_SOC: 0,
-    REG_PV_LIMIT: 10000,
 }
+# Used when 44101 holds a value outside 1-1440 min.
+DEFAULT_FAILSAFE = 5
 
-# 34504: low byte status, high byte mode (p. 34).
-STATUS_NEVER = 0x0000
-STATUS_DEFAULT_CONTROL = 0x0101
-STATUS_REAL_TIME = 0x02
+# 34504 as the Victron flow: 2 while 44100 = 1, else 0.
+STATUS_OFF = 0x0000
+STATUS_REAL_TIME = 0x0002
 
 
 class Mode(StrEnum):
@@ -102,7 +95,7 @@ DISCHARGE_BLOCKED = 2
 
 
 class WriteStatus(StrEnum):
-    """What happened to one written register or register pair."""
+    """One written register or register pair: in range, or stored but not used."""
 
     OK = "ok"
     INVALID = "invalid"
@@ -151,10 +144,16 @@ class DispatchState:
 
     # --- reading
 
-    def register(self, address: int) -> int:
-        """The value a client reads back."""
-        if address == REG_FLAGS:
-            return self.flags_word
+    def register(self, address: int, now: datetime | None = None) -> int:
+        """The value a client reads back: what was written, as the Victron flow.
+
+        44101 counts down the remaining minutes while 44100 = 1.
+        """
+        if address == REG_FAILSAFE and now is not None and self.enabled:
+            expires = self.expires_at()
+            if expires is not None:
+                remaining = (expires - now).total_seconds()
+                return max(0, math.ceil(remaining / 60))
         return self.raw.get(address, 0)
 
     @property
@@ -173,8 +172,9 @@ class DispatchState:
 
     @property
     def failsafe_minutes(self) -> int:
-        """44101."""
-        return self.raw[REG_FAILSAFE]
+        """44101, or 5 min when it is out of range."""
+        value = self.raw[REG_FAILSAFE]
+        return value if 1 <= value <= 1440 else DEFAULT_FAILSAFE
 
     @property
     def mode_number(self) -> int:
@@ -200,6 +200,14 @@ class DispatchState:
     def soc_upper(self) -> int:
         """44110."""
         return self.raw[REG_SOC_UPPER]
+
+    @property
+    def soc_window(self) -> tuple[int, int]:
+        """44109-44110 when 0 <= lower < upper <= 100, else no window (0-100)."""
+        lower, upper = self.soc_lower, self.soc_upper
+        if 0 <= lower < upper <= 100:
+            return lower, upper
+        return 0, 100
 
     @property
     def reserve_soc(self) -> int:
@@ -228,20 +236,18 @@ class DispatchState:
         return self.enabled and expires is not None and now < expires
 
     def running_status(self, now: datetime) -> int:
-        """34504."""
-        if self.last_write is None:
-            return STATUS_NEVER
-        if self.is_active(now):
-            return ((self.mode_number & 0xFF) << 8) | STATUS_REAL_TIME
-        return STATUS_DEFAULT_CONTROL
+        """34504, as the Victron flow: 2 while 44100 = 1, else 0."""
+        return STATUS_REAL_TIME if self.enabled else STATUS_OFF
 
     # --- writing
 
     def write(
         self, address: int, values: list[int], now: datetime
     ) -> list[WriteOutcome]:
-        """Apply a write to 44100-44199; invalid parts keep their old value.
+        """Store a write to 44100-44199 as written, as the Victron flow.
 
+        Out-of-range values are stored too, so Tibber reads back what it
+        wrote, but marked invalid; the effective power ignores them.
         Addresses outside the block are the caller's business.
         """
         staged = {
@@ -255,9 +261,8 @@ class DispatchState:
             return staged.get(reg, self.raw[reg])
 
         def commit(regs: tuple[int, ...], valid: bool, meaning: str) -> None:
-            if valid:
-                for reg in regs:
-                    self.raw[reg] = staged[reg] if reg in staged else self.raw[reg]
+            for reg in regs:
+                self.raw[reg] = staged[reg] if reg in staged else self.raw[reg]
             outcomes.append(
                 WriteOutcome(
                     regs[0],
@@ -287,15 +292,13 @@ class DispatchState:
                 continue
             value = staged[reg]
             if reg == REG_FLAGS:
+                self.raw[reg] = value
                 outcomes.append(self._write_flags(value))
                 continue
             valid, meaning = _validate(reg, value)
             commit((reg,), valid, meaning)
 
-        if any(
-            outcome.status is WriteStatus.OK and outcome.address <= COMMAND_LAST
-            for outcome in outcomes
-        ):
+        if any(outcome.address <= COMMAND_LAST for outcome in outcomes):
             self.last_write = now
         return outcomes
 
@@ -348,10 +351,11 @@ class DispatchState:
             power = 0
             limited.append("discharge_blocked")
         if m.soc is not None:
-            if power > 0 and m.soc >= self.soc_upper:
+            soc_lower, soc_upper = self.soc_window
+            if power > 0 and m.soc >= soc_upper:
                 power = 0
                 limited.append("soc_upper")
-            floor = max(self.soc_lower, m.discharge_soc_limit or 0)
+            floor = max(soc_lower, m.discharge_soc_limit or 0)
             if power < 0 and m.soc <= floor:
                 power = 0
                 limited.append("soc_lower")

@@ -63,7 +63,7 @@ Everything can be changed later under *Configure*.
 | Nominal power | 3680 W | |
 | Nominal battery voltage | 38.4 V | For the Ah value in 43019. |
 | Stale timeout | 30 s | |
-| Signed battery power | off | 33149-33150: off = absolute (direction in 33135), on = + charge / − discharge. |
+| Signed battery power | on | 33149-33150: on = + charge / − discharge (as the Victron flow), off = absolute with the direction in 33135. |
 | Remote Dispatch version (34503) | 1 | |
 
 **Step 2 – sources.** One section per source: entity, factor, invert. The value used
@@ -74,7 +74,7 @@ is `state × factor`, negated when *invert* is on. The emulator's conventions:
 | Grid power | W | + import / − export (a kW sensor needs factor 1000) |
 | PV power | W | ≥ 0 |
 | Battery power (DC) | W | + discharge / − charge, at the battery: 33149–33150 and 33135 |
-| Battery power AC side | W | + discharge / − charge, at the AC side: house load and 33151. Empty: battery power is used |
+| Battery power AC side | W | + discharge / − charge, at the AC side: house load (33147). Empty: battery power is used |
 | SOC, SOH, charge/discharge SOC limit | % | |
 | Battery voltage / current / temperature | V / A / °C | |
 | Capacity | kWh | |
@@ -101,25 +101,22 @@ ESINV-33000ID Hybrid Inverter* document.
 | 33121 | U16 | Operating status bits (Appendix 4): BIT00 normal operation = 1 while the sources are fresh, else 0 |
 | 33133 | U16, 0.1 V | Battery voltage |
 | 33134 | U16, 0.1 A | Battery current, absolute |
-| 33135 | U16 | 0 = charging, 1 = discharging |
+| 33135 | U16 | 1 = discharging (above 0 W), else 0 |
 | 33139 / 33140 | U16, % | SOC / SOH |
+| 33141 | U16, 0.01 V | Battery voltage (as the Victron flow; not in the Solis document) |
 | 33146–33147 | U16 in 33147 | House load (grid + PV + AC battery discharge, ≥ 0); 33146 = 0, so a U32 read gives the same number |
 | 33148 | S16 | Backup load: 0 |
-| 33149–33150 | S32, W | Battery power at the battery, DC (absolute, or signed: see settings) |
-| 33151–33152 | S32, W | Inverter AC grid port: the battery's AC power, + out of the port (p. 13) |
+| 33149–33150 | S32, W | Battery power at the battery, DC: + charge / − discharge (or absolute: see settings) |
+| 33151–33152 | S32, W | AC grid port: 0, as the Victron flow |
 | 33263–33264 | S32, W | Grid power, + export / − import |
 | 34502 / 34503 | U16 | Remote Dispatch valid (0xAA55) / version |
-| 34504 | U16 | Running status: 0x0000 never written, 0x0101 default control, `mode << 8 \| 0x02` real-time control |
-| 34617–34622 | S32 | Generator, smart load, grid-tied inverter: 0x80000000 (not connected; PV is in 33057) (p. 36) |
-| 34623–34624 | S32, W | Grid load: house load |
-| 34625–34626 | S32, W | Public grid, + export / − import |
+| 34504 | U16 | Running status as the Victron flow: 2 while 44100 = 1, else 0 |
+| 34617–34626 | S32 | Other ports (p. 36): 0, as the Victron flow |
 | 35000 | U16 | Model code |
 | 43010 / 43011 | U16, % | Max charge SOC / over-discharge SOC |
 | 43018 | U16, % | Forced-charge SOC: max(4, 43011 − 5) |
 | 43019 | U16, Ah | Capacity kWh × 1000 / nominal battery voltage |
-| 43483 | bits | Energy storage function control word: 0 (inverter default) (p. 67) |
-| 43484 / 43485 | U16 | AC coupling stop SOC 60 % / stop voltage 50.0 V (defaults) |
-| 43488 | U16, 100 W | Maximum grid import: nominal power, rounded up (default "rated input power") |
+| 43483–43488 | U16 | Energy storage functions (p. 67): 0, as the Victron flow |
 | 25002 | U16 | 0xAA55 |
 | 25003 | bits | bit 0 sources fresh, bit 1 BMS below nominal |
 | 25004–25007 | U32, W | Available charge / discharge power: min(nominal, BMS) |
@@ -130,23 +127,24 @@ Writes to the read registers are acknowledged and ignored.
 
 ### Remote Dispatch (44100–44199)
 
-Stored, validated and decoded; back to defaults after a restart, as on the inverter.
-An invalid value keeps the previous valid one and is logged as invalid.
+Stored as written and read back as written, as the Victron flow does; back to
+defaults after a restart. Defaults as the flow: 44101 = 5, 44105 = 1, the rest 0.
+While 44100 = 1, 44101 reads the remaining minutes. An out-of-range value is stored,
+logged as a warning, and not used for the effective power:
 
-| Register | Validation |
+| Register | Used when |
 |---|---|
-| 44100 enable | 0 / 1 |
-| 44101 failsafe | 1–1440 min (default 5) |
+| 44100 enable | 1 |
+| 44101 failsafe | 1–1440 min, else 5 min |
 | 44105 mode | 1–6 |
-| 44106–44107 power (S32, 10 W, + charge) | within ± nominal |
+| 44106–44107 power (S32, 10 W, + charge) | always; clamped to ± min(nominal, BMS) |
 | 44108 flags | per 2-bit field: 1 or 2 is taken, 0 or 3 keeps the previous value |
-| 44109 / 44110 SOC window | lower < upper ≤ 100 |
-| 44111 reserve SOC | ≤ 100 |
-| 44112 PV limit | ≤ 10000 (0.01 %) |
+| 44109 / 44110 SOC window | lower < upper ≤ 100, else no window |
+| 44111 reserve SOC / 44112 PV limit | shown only |
 | 44116–44199 schedules | stored and logged only |
 
-**Dispatch active** = 44100 is 1 and the last valid write to 44100–44115 is younger
-than the failsafe interval.
+**Dispatch active** = 44100 is 1 and the last write to 44100–44115 is younger than
+the failsafe interval.
 
 **Tibber power effective** (what the battery should do, + charge / − discharge):
 
@@ -154,9 +152,20 @@ than the failsafe interval.
 - mode 1 → 0 W;
 - mode 2 → the requested power, limited to ± min(nominal, BMS limit); with grid
   charging forbidden (44108 bits 4-5 = 2) charging is limited to the PV surplus;
-  discharging blocked (bits 10-11 = 2) → no discharge; no charging at SOC ≥ 44110;
-  no discharging at SOC ≤ max(44109, discharge SOC limit);
+  discharging blocked (bits 10-11 = 2) → no discharge; no charging at SOC ≥ the window's upper limit;
+  no discharging at SOC ≤ max(the window's lower limit, discharge SOC limit);
 - modes 3–6 → unknown, attribute `status: niet_ondersteund`.
+
+### Checking what Tibber reads
+
+`scripts/tibber_read.py` reads the same blocks as the Tibber Bridge (FC4 and FC3
+44100-44116, unit 1), plus the identity and 43483-43488, and prints them decoded.
+Read only. Needs pymodbus 3.13:
+
+```bash
+pip install "pymodbus==3.13.1"
+python scripts/tibber_read.py 192.168.1.80 --loop 10
+```
 
 ## Entities
 

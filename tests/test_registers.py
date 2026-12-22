@@ -140,13 +140,6 @@ def test_house_load_never_negative() -> None:
     assert build_registers(IDENTITY, m)[33147] == 0
 
 
-def test_ac_grid_port() -> None:
-    """33151-33152: the battery's AC power, + out of the port."""
-    assert s32_at(build_registers(IDENTITY, CHARGING), 33151) == -1000
-    discharging = Measurements(**{**CHARGING.__dict__, "battery_power": 800.0})
-    assert s32_at(build_registers(IDENTITY, discharging), 33151) == 800
-
-
 def test_battery_ac_power() -> None:
     """DC power in 33149, AC power for the house load and 33151."""
     m = Measurements(
@@ -155,25 +148,22 @@ def test_battery_ac_power() -> None:
     regs = build_registers(IDENTITY, m)
     assert s32_at(regs, 33149) == 1080
     assert regs[33135] == 1
-    assert s32_at(regs, 33151) == 1000
     # 500 import + 1200 PV + 1000 AC discharge
     assert regs[33147] == 2700
-    assert s32_at(regs, 34623) == 2700
 
 
-def test_other_ports() -> None:
-    """34617-34626: no generator, smart load or grid-tied inverter."""
+def test_victron_flow_values() -> None:
+    """Registers set as pieterjanvz/victron-solis-modbus does."""
     regs = build_registers(IDENTITY, CHARGING)
-    for address in (34617, 34619, 34621):
-        assert (regs[address], regs[address + 1]) == (0x8000, 0x0000)
-    assert s32_at(regs, 34623) == 700
-    assert s32_at(regs, 34625) == -500
-
-
-def test_energy_storage_functions() -> None:
-    """43483-43488: the inverter's defaults."""
-    regs = build_registers(IDENTITY, CHARGING)
-    assert regs[43483] == 0
-    assert regs[43484] == 60
-    assert regs[43485] == 500
-    assert regs[43488] == 37  # 3680 W rounded up to 100 W
+    assert (regs[33001], regs[33002], regs[33021], regs[33069]) == (
+        0x0F,
+        0x4F,
+        0xA2,
+        0x03,
+    )
+    assert regs[33141] == 5230  # 52.3 V in 0.01 V
+    assert (regs[33151], regs[33152]) == (0, 0)
+    for address in [*range(34617, 34627), *range(43483, 43489)]:
+        assert regs[address] == 0, address
+    idle = Measurements(**{**CHARGING.__dict__, "battery_power": 0.0})
+    assert build_registers(IDENTITY, idle)[33135] == 0

@@ -1,4 +1,4 @@
-"""Remote Dispatch: validation, failsafe and the effective power."""
+"""Remote Dispatch: storage as the Victron flow, failsafe and the effective power."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -49,6 +49,9 @@ def test_defaults(state: DispatchState) -> None:
     assert state.register(44100) == 0
     assert state.register(44101) == 5
     assert state.register(44105) == 1
+    # The Victron flow's defaults: the rest of 44100-44116 is 0.
+    for address in (44102, 44103, 44104, 44106, 44107, 44108, 44109, 44110, 44112):
+        assert state.register(address) == 0
     assert state.mode is Mode.STANDBY
     assert state.running_status(NOW) == 0x0000
     assert not state.is_active(NOW)
@@ -60,7 +63,7 @@ def test_charge_command(state: DispatchState) -> None:
     command(state, 2000)
     assert state.requested_power == 2000
     assert state.is_active(NOW)
-    assert state.running_status(NOW) == 0x0202
+    assert state.running_status(NOW) == 0x0002
     assert state.effective_power(M, NOW).watts == 2000
 
 
@@ -72,11 +75,14 @@ def test_discharge_command(state: DispatchState) -> None:
 
 
 def test_failsafe_expires(state: DispatchState) -> None:
-    """No command for the failsafe interval: default control."""
+    """No command for the failsafe interval: inactive; 44101 counts down to 0."""
     command(state, 2000, minutes=5)
+    assert state.register(44101, NOW + timedelta(seconds=150)) == 3
     later = NOW + timedelta(minutes=5)
     assert not state.is_active(later)
-    assert state.running_status(later) == 0x0101
+    assert state.register(44101, later) == 0
+    # As the Victron flow, 34504 follows 44100 only.
+    assert state.running_status(later) == 0x0002
     assert state.effective_power(M, later).watts is None
 
 
@@ -92,15 +98,19 @@ def test_disable(state: DispatchState) -> None:
     command(state, 2000)
     state.write(44100, [0], NOW)
     assert not state.is_active(NOW)
-    assert state.running_status(NOW) == 0x0101
+    assert state.running_status(NOW) == 0x0000
+    assert state.register(44101, NOW) == 5
 
 
-def test_power_over_nominal_is_invalid(state: DispatchState) -> None:
-    """The previous valid power stays."""
+def test_power_over_nominal_is_stored_and_clamped(state: DispatchState) -> None:
+    """Stored as written; the effective power stays within nominal."""
     command(state, 2000)
     outcomes = state.write(44106, list(power_words(5000)), NOW)
     assert [o.status for o in outcomes] == [WriteStatus.INVALID]
-    assert state.requested_power == 2000
+    assert state.requested_power == 5000
+    effective = state.effective_power(M, NOW)
+    assert effective.watts == 3680
+    assert effective.limited_by == ("charge_limit",)
 
 
 def test_single_word_power_write(state: DispatchState) -> None:
@@ -114,25 +124,30 @@ def test_single_word_power_write(state: DispatchState) -> None:
     ("address", "value"),
     [(44100, 2), (44101, 0), (44101, 1441), (44105, 0), (44105, 7), (44111, 101)],
 )
-def test_invalid_values_keep_previous(
+def test_out_of_range_values_are_stored(
     state: DispatchState, address: int, value: int
 ) -> None:
-    """Out-of-range values are refused."""
-    before = state.register(address)
+    """As the Victron flow: Tibber reads back what it wrote."""
     outcomes = state.write(address, [value], NOW)
     assert outcomes[0].status is WriteStatus.INVALID
-    assert state.register(address) == before
-    assert state.last_write is None
+    assert state.register(address) == value
+
+
+def test_out_of_range_failsafe_uses_default(state: DispatchState) -> None:
+    """44101 = 0 still expires after 5 min."""
+    command(state, 2000, minutes=0)
+    assert state.is_active(NOW + timedelta(minutes=4))
+    assert not state.is_active(NOW + timedelta(minutes=5))
 
 
 def test_soc_window(state: DispatchState) -> None:
-    """Lower must stay below upper."""
+    """A window with lower >= upper is stored but not used."""
+    assert state.soc_window == (0, 100)  # default 0/0: no window
     assert state.write(44109, [20, 90], NOW)[0].status is WriteStatus.OK
-    assert (state.soc_lower, state.soc_upper) == (20, 90)
+    assert state.soc_window == (20, 90)
     assert state.write(44109, [95], NOW)[0].status is WriteStatus.INVALID
-    assert state.soc_lower == 20
-    assert state.write(44109, [60, 50], NOW)[0].status is WriteStatus.INVALID
-    assert (state.soc_lower, state.soc_upper) == (20, 90)
+    assert state.soc_lower == 95
+    assert state.soc_window == (0, 100)
 
 
 def test_flags_keep_invalid_fields(state: DispatchState) -> None:
@@ -146,7 +161,8 @@ def test_flags_keep_invalid_fields(state: DispatchState) -> None:
     state.write(44108, [0], NOW)
     assert state.grid_charge_allowed
     assert state.discharge_blocked
-    assert state.register(44108) == flags(grid_charge=1, discharge_block=2)
+    # Read back as written, as the Victron flow.
+    assert state.register(44108) == 0
 
 
 def test_all_zero_flags_is_invalid(state: DispatchState) -> None:

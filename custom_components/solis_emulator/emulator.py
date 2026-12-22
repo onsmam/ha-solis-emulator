@@ -156,9 +156,7 @@ class Settings:
                         CONF_NOMINAL_BATTERY_VOLTAGE, DEFAULT_NOMINAL_BATTERY_VOLTAGE
                     )
                 ),
-                battery_power_signed=bool(
-                    options.get(CONF_BATTERY_POWER_SIGNED, False)
-                ),
+                battery_power_signed=bool(options.get(CONF_BATTERY_POWER_SIGNED, True)),
                 dispatch_version=int(
                     options.get(CONF_DISPATCH_VERSION, DEFAULT_DISPATCH_VERSION)
                 ),
@@ -336,7 +334,7 @@ class SolisEmulator:
     def register(self, address: int, now: datetime) -> int:
         """One register as a client reads it."""
         if DISPATCH_FIRST <= address <= DISPATCH_LAST:
-            return self.dispatch.register(address)
+            return self.dispatch.register(address, now)
         if address == 34504:
             return self.dispatch.running_status(now)
         return self.registers.get(address, 0)
@@ -392,17 +390,11 @@ class SolisEmulator:
                 )
             else:
                 _LOGGER.warning(
-                    "Tibber %s: invalid %s = %s (%s); kept %s",
+                    "Tibber %s: out of range %s = %s (%s); stored, not used",
                     peer,
                     outcome.address,
                     words(outcome.values),
                     outcome.meaning,
-                    words(
-                        [
-                            self.dispatch.register(outcome.address + i)
-                            for i in range(len(outcome.values))
-                        ]
-                    ),
                 )
         self._schedule_failsafe(now)
         self._async_notify(TOPIC_DISPATCH)

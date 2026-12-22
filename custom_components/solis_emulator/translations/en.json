@@ -66,7 +66,7 @@
               "factor": "Factor",
               "invert": "Invert sign"
             },
-            "description": "AC side of the battery, + discharge / − charge. Used for the house load (33147) and the AC grid port (33151). Empty: the battery power is used."
+            "description": "AC side of the battery, + discharge / − charge. Used for the house load (33147). Empty: the battery power is used."
           },
           "battery_soc": {
             "name": "Battery SOC",
@@ -230,7 +230,7 @@
               "factor": "Factor",
               "invert": "Invert sign"
             },
-            "description": "AC side of the battery, + discharge / − charge. Used for the house load (33147) and the AC grid port (33151). Empty: the battery power is used."
+            "description": "AC side of the battery, + discharge / − charge. Used for the house load (33147). Empty: the battery power is used."
           },
           "battery_soc": {
             "name": "Battery SOC",

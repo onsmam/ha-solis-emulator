@@ -66,7 +66,7 @@
               "factor": "Factor",
               "invert": "Teken omdraaien"
             },
-            "description": "AC-zijde van de batterij, + ontladen / − laden. Voor het huisverbruik (33147) en de AC-netpoort (33151). Leeg: het batterijvermogen wordt gebruikt."
+            "description": "AC-zijde van de batterij, + ontladen / − laden. Voor het huisverbruik (33147). Leeg: het batterijvermogen wordt gebruikt."
           },
           "battery_soc": {
             "name": "Batterij-SOC",
@@ -230,7 +230,7 @@
               "factor": "Factor",
               "invert": "Teken omdraaien"
             },
-            "description": "AC-zijde van de batterij, + ontladen / − laden. Voor het huisverbruik (33147) en de AC-netpoort (33151). Leeg: het batterijvermogen wordt gebruikt."
+            "description": "AC-zijde van de batterij, + ontladen / − laden. Voor het huisverbruik (33147). Leeg: het batterijvermogen wordt gebruikt."
           },
           "battery_soc": {
             "name": "Batterij-SOC",

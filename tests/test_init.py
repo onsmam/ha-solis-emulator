@@ -82,7 +82,8 @@ async def test_registers_follow_states(
     await hass.async_block_till_done()
     assert decode_s32(*await read(client, 33263, 2)) == 1250
     assert await read(client, 33135) == [1]
-    assert decode_s32(*await read(client, 33149, 2)) == 800
+    # Signed, as the Victron flow: + charge / - discharge.
+    assert decode_s32(*await read(client, 33149, 2)) == -800
     # The BMS says 6150 W: the emulator reports 3680.
     assert await read(client, 25004, 4) == [0, 3680, 0, 3680]
     assert await read(client, 35000) == [0x2090]
@@ -136,7 +137,7 @@ async def test_stale_battery_ac_power(
     # 500 import + 1200 PV - 900 AC charge; 33149 keeps the DC value.
     assert emulator.registers[33147] == 800
     assert decode_s32(emulator.registers[33149], emulator.registers[33150]) == 1000
-    assert decode_s32(emulator.registers[33151], emulator.registers[33152]) == -900
+    assert (emulator.registers[33151], emulator.registers[33152]) == (0, 0)
     hass.states.async_set("sensor.vitapower_ac_vermogen", STATE_UNAVAILABLE)
     await hass.async_block_till_done()
     freezer.tick(timedelta(seconds=31))
@@ -154,12 +155,17 @@ async def test_dispatch_command(
     response = await client.write_registers(
         44100, [1, 5, 0, 0xFFFF, 0xFFFF, 2, *power_words(-6000)]
     )
-    # -6000 W is over the nominal 3680 W: the power is invalid, the rest valid.
+    # -6000 W is over the nominal 3680 W: stored as written, clamped when used.
     assert not response.isError()
     await hass.async_block_till_done()
     assert hass.states.get("binary_sensor.solis_emulator_dispatch_actief").state == "on"
     assert (
-        hass.states.get("sensor.solis_emulator_tibber_vermogen_gevraagd").state == "0"
+        hass.states.get("sensor.solis_emulator_tibber_vermogen_gevraagd").state
+        == "-6000"
+    )
+    assert (
+        hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief").state
+        == "-3680"
     )
     await client.write_registers(44106, list(power_words(3000)))
     await hass.async_block_till_done()
@@ -167,7 +173,7 @@ async def test_dispatch_command(
     effective = hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief")
     assert effective.state == "3000"
     assert effective.attributes["status"] == "ok"
-    assert await read(client, 34504) == [0x0202]
+    assert await read(client, 34504) == [0x0002]
     assert hass.states.get("sensor.solis_emulator_laatste_dispatch").state != "unknown"
 
     # 44108: grid charging allowed (bits 4-5 = 1); discharge block not sent.
@@ -199,7 +205,9 @@ async def test_dispatch_command(
         hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief").state
         == STATE_UNAVAILABLE
     )
-    assert await read(client, 34504) == [0x0101]
+    # As the Victron flow, 34504 follows 44100 only.
+    assert await read(client, 34504) == [0x0002]
+    assert await read(client, 44101) == [0]
 
 
 async def test_writes_to_read_registers_are_ignored(
