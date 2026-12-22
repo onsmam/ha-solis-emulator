@@ -339,16 +339,6 @@
         "name": "Bridge connected"
       }
     },
-    "select": {
-      "besturing": {
-        "name": "Control",
-        "state": {
-          "dao": "DAO",
-          "tibber": "Tibber",
-          "auto": "Auto (Tibber during Grid Rewards)"
-        }
-      }
-    },
     "sensor": {
       "tibber_modus": {
         "name": "Tibber mode",

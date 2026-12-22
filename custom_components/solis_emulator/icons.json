@@ -1,66 +1,24 @@
 {
   "entity": {
     "binary_sensor": {
-      "dispatch_actief": {
-        "default": "mdi:remote"
-      },
-      "netladen_toegestaan": {
-        "default": "mdi:transmission-tower-import"
-      },
-      "ontladen_geblokkeerd": {
-        "default": "mdi:battery-lock"
-      },
-      "client_verbonden": {
-        "default": "mdi:lan-connect"
-      }
-    },
-    "select": {
-      "besturing": {
-        "default": "mdi:steering",
-        "state": {
-          "dao": "mdi:chart-timeline-variant",
-          "tibber": "mdi:lightning-bolt",
-          "auto": "mdi:auto-mode"
-        }
-      }
+      "dispatch_actief": { "default": "mdi:remote" },
+      "netladen_toegestaan": { "default": "mdi:transmission-tower-import" },
+      "ontladen_geblokkeerd": { "default": "mdi:battery-lock" },
+      "client_verbonden": { "default": "mdi:lan-connect" }
     },
     "sensor": {
-      "tibber_modus": {
-        "default": "mdi:format-list-bulleted"
-      },
-      "tibber_vermogen_gevraagd": {
-        "default": "mdi:battery-charging-wireless"
-      },
-      "tibber_vermogen_effectief": {
-        "default": "mdi:battery-sync"
-      },
-      "soc_ondergrens": {
-        "default": "mdi:battery-arrow-down"
-      },
-      "soc_bovengrens": {
-        "default": "mdi:battery-arrow-up"
-      },
-      "reserve_soc": {
-        "default": "mdi:battery-lock-open"
-      },
-      "failsafe_interval": {
-        "default": "mdi:timer-alert-outline"
-      },
-      "laatste_dispatch": {
-        "default": "mdi:clock-check-outline"
-      },
-      "gemeld_huisverbruik": {
-        "default": "mdi:home-lightning-bolt"
-      },
-      "gemeld_batterijvermogen": {
-        "default": "mdi:home-battery"
-      },
-      "geweigerde_schrijfacties": {
-        "default": "mdi:shield-alert"
-      },
-      "laatste_registerreeks": {
-        "default": "mdi:format-list-numbered"
-      }
+      "tibber_modus": { "default": "mdi:format-list-bulleted" },
+      "tibber_vermogen_gevraagd": { "default": "mdi:battery-charging-wireless" },
+      "tibber_vermogen_effectief": { "default": "mdi:battery-sync" },
+      "soc_ondergrens": { "default": "mdi:battery-arrow-down" },
+      "soc_bovengrens": { "default": "mdi:battery-arrow-up" },
+      "reserve_soc": { "default": "mdi:battery-lock-open" },
+      "failsafe_interval": { "default": "mdi:timer-alert-outline" },
+      "laatste_dispatch": { "default": "mdi:clock-check-outline" },
+      "gemeld_huisverbruik": { "default": "mdi:home-lightning-bolt" },
+      "gemeld_batterijvermogen": { "default": "mdi:home-battery" },
+      "geweigerde_schrijfacties": { "default": "mdi:shield-alert" },
+      "laatste_registerreeks": { "default": "mdi:format-list-numbered" }
     }
   }
 }
