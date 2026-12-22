@@ -173,6 +173,7 @@ Device *Solis Emulator*; the entity IDs are fixed, whatever the language.
 
 | Entity | |
 |---|---|
+| `select.solis_emulator_besturing` | Who controls the battery: `dao`, `tibber` or `auto` (Tibber during Grid Rewards). Kept across restarts. Only for your automations: the emulator does not act on it, and Tibber's writes are accepted whatever is chosen |
 | `binary_sensor.solis_emulator_dispatch_actief` | Dispatch active |
 | `sensor.solis_emulator_tibber_modus` | standby / batterij / pcc / ac_poort / eigen_verbruik / teruglevering / onbekend |
 | `sensor.solis_emulator_tibber_vermogen_gevraagd` | Raw 44106-07 × 10 W |

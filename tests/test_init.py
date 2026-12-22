@@ -23,6 +23,7 @@ ENTITIES = [
     "binary_sensor.solis_emulator_netladen_toegestaan",
     "binary_sensor.solis_emulator_ontladen_geblokkeerd",
     "binary_sensor.solis_emulator_client_verbonden",
+    "select.solis_emulator_besturing",
     "sensor.solis_emulator_tibber_modus",
     "sensor.solis_emulator_tibber_vermogen_gevraagd",
     "sensor.solis_emulator_tibber_vermogen_effectief",
@@ -281,3 +282,23 @@ async def test_port_in_use(
     finally:
         blocker.close()
         await blocker.wait_closed()
+
+
+async def test_control_select(
+    hass: HomeAssistant, setup_emulator: MockConfigEntry
+) -> None:
+    """Starts at auto, can be changed, and survives a reload."""
+    entity_id = "select.solis_emulator_besturing"
+    state = hass.states.get(entity_id)
+    assert state.state == "auto"
+    assert state.attributes["options"] == ["dao", "tibber", "auto"]
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity_id, "option": "tibber"},
+        blocking=True,
+    )
+    assert hass.states.get(entity_id).state == "tibber"
+    assert await hass.config_entries.async_reload(setup_emulator.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "tibber"
