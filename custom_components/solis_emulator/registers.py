@@ -30,6 +30,9 @@ INVALID_S32 = (0x8000, 0x0000)
 AC_COUPLING_STOP_SOC = 60
 AC_COUPLING_STOP_VOLTAGE = 500  # 0.1 V
 
+# 33121: operating status bits (Appendix 4); BIT00 = normal operation.
+OPERATING_NORMAL = 0x0001
+
 # 33135: battery direction.
 DIRECTION_CHARGING = 0
 DIRECTION_DISCHARGING = 1
@@ -167,7 +170,7 @@ def build_registers(identity: Identity, m: Measurements) -> dict[int, int]:
     # --- power (p. 9, 12-13, 19)
     put32(33057, u32(m.pv))
     regs[33067] = u16(identity.nominal_power / 10)
-    regs[33121] = 0
+    regs[33121] = OPERATING_NORMAL if m.fresh else 0
     regs[33043] = s16(
         None if m.battery_temperature is None else m.battery_temperature * 10
     )

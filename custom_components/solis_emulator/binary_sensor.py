@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import SolisEmulatorConfigEntry
+from .dispatch import Flag
 from .emulator import TOPIC_CONNECTION, TOPIC_DISPATCH, SolisEmulator
 from .entity import EmulatorEntity, EmulatorEntityDescription
 
@@ -26,7 +27,7 @@ class EmulatorBinarySensorDescription(
 ):
     """Describe an emulator binary sensor."""
 
-    is_on_fn: Callable[[SolisEmulator], bool]
+    is_on_fn: Callable[[SolisEmulator], bool | None]
 
 
 BINARY_SENSORS: tuple[EmulatorBinarySensorDescription, ...] = (
@@ -39,12 +40,21 @@ BINARY_SENSORS: tuple[EmulatorBinarySensorDescription, ...] = (
     EmulatorBinarySensorDescription(
         key="netladen_toegestaan",
         topics=(TOPIC_DISPATCH,),
-        is_on_fn=lambda e: e.dispatch.grid_charge_allowed,
+        # Unknown until Tibber writes the field in 44108.
+        is_on_fn=lambda e: (
+            None
+            if e.dispatch.flags[Flag.GRID_CHARGE] is None
+            else e.dispatch.grid_charge_allowed
+        ),
     ),
     EmulatorBinarySensorDescription(
         key="ontladen_geblokkeerd",
         topics=(TOPIC_DISPATCH,),
-        is_on_fn=lambda e: e.dispatch.discharge_blocked,
+        is_on_fn=lambda e: (
+            None
+            if e.dispatch.flags[Flag.DISCHARGE_BLOCK] is None
+            else e.dispatch.discharge_blocked
+        ),
     ),
     EmulatorBinarySensorDescription(
         key="client_verbonden",
@@ -81,6 +91,6 @@ class EmulatorBinarySensor(EmulatorEntity, BinarySensorEntity):
 
     @property
     @override
-    def is_on(self) -> bool:
-        """The flag."""
+    def is_on(self) -> bool | None:
+        """The flag; None while unknown."""
         return self.entity_description.is_on_fn(self.emulator)

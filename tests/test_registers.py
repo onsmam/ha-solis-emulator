@@ -113,7 +113,14 @@ def test_bms_limited() -> None:
 def test_not_fresh() -> None:
     """Stale sources clear the ready bit."""
     m = Measurements(**{**CHARGING.__dict__, "fresh": False})
-    assert build_registers(IDENTITY, m)[25003] & 1 == 0
+    regs = build_registers(IDENTITY, m)
+    assert regs[25003] & 1 == 0
+    assert regs[33121] == 0
+
+
+def test_operating_status() -> None:
+    """33121 BIT00: normal operation while the sources are fresh."""
+    assert build_registers(IDENTITY, CHARGING)[33121] == 0x0001
 
 
 def test_identity() -> None:

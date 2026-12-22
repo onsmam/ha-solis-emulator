@@ -15,7 +15,7 @@ from custom_components.solis_emulator.codec import decode_s32
 from custom_components.solis_emulator.const import CONF_SOURCES, DOMAIN
 from custom_components.solis_emulator.dispatch import power_words
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 
 ENTITIES = [
@@ -54,6 +54,11 @@ async def test_entities(hass: HomeAssistant, setup_emulator: MockConfigEntry) ->
         hass.states.get("binary_sensor.solis_emulator_dispatch_actief").state == "off"
     )
     assert hass.states.get("sensor.solis_emulator_tibber_modus").state == "standby"
+    for flag in ("netladen_toegestaan", "ontladen_geblokkeerd"):
+        assert (
+            hass.states.get(f"binary_sensor.solis_emulator_{flag}").state
+            == STATE_UNKNOWN
+        )
     assert (
         hass.states.get("sensor.solis_emulator_tibber_vermogen_effectief").state
         == STATE_UNAVAILABLE
@@ -164,6 +169,18 @@ async def test_dispatch_command(
     assert effective.attributes["status"] == "ok"
     assert await read(client, 34504) == [0x0202]
     assert hass.states.get("sensor.solis_emulator_laatste_dispatch").state != "unknown"
+
+    # 44108: grid charging allowed (bits 4-5 = 1); discharge block not sent.
+    await client.write_register(44108, 0b01 << 4)
+    await hass.async_block_till_done()
+    assert (
+        hass.states.get("binary_sensor.solis_emulator_netladen_toegestaan").state
+        == "on"
+    )
+    assert (
+        hass.states.get("binary_sensor.solis_emulator_ontladen_geblokkeerd").state
+        == STATE_UNKNOWN
+    )
 
     # Battery nearly full: the SOC upper limit stops charging.
     await client.write_registers(44109, [10, 55])

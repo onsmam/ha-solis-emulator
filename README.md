@@ -98,7 +98,7 @@ ESINV-33000ID Hybrid Inverter* document.
 | 33043 | S16, 0.1 °C | Battery temperature |
 | 33057–33058 | U32, W | PV power |
 | 33067 | U16, 10 VA | Nominal power / 10 |
-| 33121 | U16 | Operating status: 0 |
+| 33121 | U16 | Operating status bits (Appendix 4): BIT00 normal operation = 1 while the sources are fresh, else 0 |
 | 33133 | U16, 0.1 V | Battery voltage |
 | 33134 | U16, 0.1 A | Battery current, absolute |
 | 33135 | U16 | 0 = charging, 1 = discharging |
@@ -168,8 +168,8 @@ Device *Solis Emulator*; the entity IDs are fixed, whatever the language.
 | `sensor.solis_emulator_tibber_modus` | standby / batterij / pcc / ac_poort / eigen_verbruik / teruglevering / onbekend |
 | `sensor.solis_emulator_tibber_vermogen_gevraagd` | Raw 44106-07 × 10 W |
 | `sensor.solis_emulator_tibber_vermogen_effectief` | **The value to follow**; attributes `status`, `limited_by` |
-| `binary_sensor.solis_emulator_netladen_toegestaan` | 44108 bits 4-5 = 1 |
-| `binary_sensor.solis_emulator_ontladen_geblokkeerd` | 44108 bits 10-11 = 2 |
+| `binary_sensor.solis_emulator_netladen_toegestaan` | 44108 bits 4-5 = 1; unknown until Tibber writes the field |
+| `binary_sensor.solis_emulator_ontladen_geblokkeerd` | 44108 bits 10-11 = 2; unknown until Tibber writes the field |
 | `sensor.solis_emulator_soc_ondergrens` / `_soc_bovengrens` / `_reserve_soc` | 44109 / 44110 / 44111 |
 | `sensor.solis_emulator_failsafe_interval` | 44101 |
 | `sensor.solis_emulator_laatste_dispatch` | Time of the last valid command |
