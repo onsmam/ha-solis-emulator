@@ -62,7 +62,7 @@ Everything can be changed later under *Configure*.
 | Serial number | `S2WLSTEMU000001` | Synthetic. |
 | Nominal power | 3680 W | |
 | Nominal battery voltage | 38.4 V | For the Ah value in 43019. |
-| Stale timeout | 30 s | |
+| Stale timeout | 30 s | A source without a value for this long is stale. One that has had no value since the start is only reported this long after Home Assistant has started. |
 | Signed battery power | on | 33149-33150: on = + charge / − discharge (as the Victron flow), off = absolute with the direction in 33135. |
 | Remote Dispatch version (34503) | 1 | |
 

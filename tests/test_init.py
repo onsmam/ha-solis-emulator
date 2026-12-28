@@ -6,6 +6,7 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from pymodbus.client import AsyncModbusTcpClient
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -15,8 +16,12 @@ from custom_components.solis_emulator.codec import decode_s32
 from custom_components.solis_emulator.const import CONF_SOURCES, DOMAIN
 from custom_components.solis_emulator.dispatch import power_words
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_STARTED,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
+from homeassistant.core import CoreState, HomeAssistant
 
 ENTITIES = [
     "binary_sensor.solis_emulator_dispatch_actief",
@@ -281,3 +286,81 @@ async def test_port_in_use(
     finally:
         blocker.close()
         await blocker.wait_closed()
+
+
+async def test_missing_source_waits_before_warning(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    seed_states: None,
+    options: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """No value at the start: no warning until the stale timeout has passed."""
+    hass.states.async_remove("sensor.vitapower_soc")
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    emulator = entry.runtime_data
+    assert not emulator.measurements.fresh
+    assert "has no value" not in caplog.text
+    # The value arrives in time: no warning at all.
+    hass.states.async_set("sensor.vitapower_soc", "55")
+    await hass.async_block_till_done()
+    assert emulator.measurements.fresh
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "has no value" not in caplog.text
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_missing_source_warns_after_timeout(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    seed_states: None,
+    options: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Still no value after the timeout: one warning."""
+    hass.states.async_remove("sensor.vitapower_soc")
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert caplog.text.count("has no value 30 s after start") == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_missing_source_waits_for_start(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    seed_states: None,
+    options: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """While Home Assistant starts, the timeout only begins once it has started."""
+    hass.set_state(CoreState.not_running)
+    hass.states.async_remove("sensor.vitapower_soc")
+    entry = MockConfigEntry(domain=DOMAIN, options=options)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=120))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "has no value" not in caplog.text
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert caplog.text.count("has no value 30 s after start") == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import (
     CALLBACK_TYPE,
+    CoreState,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -20,6 +21,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .codec import parse_model_code, words
@@ -192,6 +194,10 @@ class SolisEmulator:
         self._values: dict[str, float | None] = dict.fromkeys(SOURCES)
         self._stale: set[str] = set()
         self._stale_timers: dict[str, CALLBACK_TYPE] = {}
+        # Sources that never had a value: warned about only when they still
+        # have none `stale_timeout` s after Home Assistant has started.
+        self._missing_timers: dict[str, CALLBACK_TYPE] = {}
+        self._warned: set[str] = set()
         self._failsafe_timer: CALLBACK_TYPE | None = None
         self._was_active = False
         self._listeners: dict[str, list[Callable[[], None]]] = {}
@@ -226,9 +232,10 @@ class SolisEmulator:
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe.clear()
-        for cancel in self._stale_timers.values():
-            cancel()
-        self._stale_timers.clear()
+        for timers in (self._stale_timers, self._missing_timers):
+            for cancel in timers.values():
+                cancel()
+            timers.clear()
         if self._failsafe_timer is not None:
             self._failsafe_timer()
             self._failsafe_timer = None
@@ -263,18 +270,21 @@ class SolisEmulator:
         key = source.key
         if value is not None:
             self._values[key] = value
-            if cancel := self._stale_timers.pop(key, None):
-                cancel()
-            if key in self._stale:
-                self._stale.discard(key)
+            for timers in (self._stale_timers, self._missing_timers):
+                if cancel := timers.pop(key, None):
+                    cancel()
+            self._stale.discard(key)
+            if key in self._warned:
+                self._warned.discard(key)
                 _LOGGER.info("Source %s (%s) is back", key, source.entity_id)
             return
         if key in self._stale or key in self._stale_timers:
             return
         if self._values[key] is None:
-            # Never had a value: nothing to keep.
+            # Never had a value: nothing to keep. Wait before warning, as
+            # the source's own integration may still be starting.
             self._stale.add(key)
-            _LOGGER.warning("Source %s (%s) has no value", key, source.entity_id)
+            self._wait_for_value(source)
             return
         self._stale_timers[key] = async_call_later(
             self.hass,
@@ -282,10 +292,40 @@ class SolisEmulator:
             callback(lambda _now: self._async_mark_stale(source)),
         )
 
+    def _wait_for_value(self, source: Source) -> None:
+        """Warn if `source` still has no value a while after the start."""
+        key = source.key
+
+        @callback
+        def warn(_now: datetime) -> None:
+            self._missing_timers.pop(key, None)
+            if self._values[key] is None:
+                self._warned.add(key)
+                _LOGGER.warning(
+                    "Source %s (%s) has no value %s s after start",
+                    key,
+                    source.entity_id,
+                    self.settings.stale_timeout,
+                )
+
+        def wait() -> CALLBACK_TYPE:
+            return async_call_later(self.hass, self.settings.stale_timeout, warn)
+
+        @callback
+        def started(_hass: HomeAssistant) -> None:
+            if key in self._missing_timers:
+                self._missing_timers[key] = wait()
+
+        if self.hass.state is CoreState.running:
+            self._missing_timers[key] = wait()
+        else:
+            self._missing_timers[key] = async_at_started(self.hass, started)
+
     @callback
     def _async_mark_stale(self, source: Source) -> None:
         self._stale_timers.pop(source.key, None)
         self._stale.add(source.key)
+        self._warned.add(source.key)
         _LOGGER.warning(
             "Source %s (%s) unavailable for over %s s",
             source.key,
